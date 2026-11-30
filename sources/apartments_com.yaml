@@ -1,4 +1,5 @@
-# Disabled: needs a custom scraper built in Bright Data's AI Scraper Studio. Field names are placeholders.
+# Disabled: needs a custom scraper built in Bright Data's Scraper Studio (docs/APARTMENTS_COM.md).
+# The collector's output fields must use the names in `map` below. Run with: uv run python -m worker.apartments
 source_key: apartments_com
 kind: listing_site
 listing_type: rent
@@ -7,7 +8,7 @@ fetch:
   method: brightdata_collector
   collector_id: ${BRIGHTDATA_APARTMENTS_COLLECTOR}
   zip_file: data/zips.txt
-  input_url: "https://www.apartments.com/san-diego-ca-{zip}/"
+  input_url: "https://www.apartments.com/{city}-ca-{zip}/"   # city slug per ZIP from data/areas_ca.csv
 explode: floor_plans              # one canonical record per floor plan
 drop_fields: [leasing_agent_name, leasing_agent_phone, contact_email, owner_name]
 redact_fields: [description]

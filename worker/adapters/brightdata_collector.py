@@ -27,11 +27,14 @@ class BrightDataCollectorAdapter(SourceAdapter):
         f = self.template["fetch"]
         if not f.get("collector_id"):
             raise RuntimeError("apartments_com needs BRIGHTDATA_APARTMENTS_COLLECTOR (a collector built in AI Scraper Studio)")
-        inputs = inputs or [{"url": f["input_url"].format(zip=z)} for z in load_zips(f["zip_file"])]
+        if inputs is None:
+            from worker.apartments import search_inputs
+            inputs = search_inputs(load_zips(f["zip_file"]))
+        # Batch trigger returns {"collection_id": "j_..."}; /dca/dataset answers 202 while building, then a list.
         r = httpx.post(f"{API}/trigger", params={"collector": f["collector_id"], "queue_next": 1},
                        headers=self._headers(), json=inputs, timeout=120)
         r.raise_for_status()
-        rid = r.json()["response_id"]
+        rid = r.json()["collection_id"]
         for _ in range(120):
             d = httpx.get(f"{API}/dataset", params={"id": rid}, headers=self._headers(), timeout=120)
             if d.status_code == 200 and isinstance(d.json(), list):
@@ -39,5 +42,7 @@ class BrightDataCollectorAdapter(SourceAdapter):
                     p = self.clean_payload(row)
                     yield RawRecord(self.source_key, p, content_hash(p, self.template.get("hash_ignore")), rid)
                 return
+            if d.status_code != 202:
+                d.raise_for_status()
             time.sleep(30)
         raise TimeoutError("collector run did not finish")
