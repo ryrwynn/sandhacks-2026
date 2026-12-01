@@ -168,6 +168,7 @@ export interface HealthResponse {
   row_counts: Record<string, number>;
   model_runs: ModelRunSummary[];
   sources: SourceCount[];
+  listings_check: ListingsCheck | null;
 }
 
 export interface LegalGuardrail {
@@ -327,6 +328,12 @@ export interface ListingTrendsResponse {
   signals: TrendSignal[];
   n_observations: number;
   disclaimer: string;
+}
+
+export interface ListingsCheck {
+  ok: boolean;
+  total: number | null;
+  error: string | null;
 }
 
 export interface ListingsResponse {

@@ -49,12 +49,44 @@ def test_health_degraded_when_db_down():
     assert r.json()["status"] == "degraded" and r.json()["database"] is False
 
 
-def test_health_ok(monkeypatch):
+def _healthy_db(monkeypatch, listing_page):
+    from api.routers import health as health_router
     f = fx("health.json")
     monkeypatch.setattr(db, "ping", lambda: True)
     monkeypatch.setattr(db, "health_info", lambda: {k: f[k] for k in ("row_counts", "last_scrape_at", "model_runs")})
+    monkeypatch.setattr(db, "listing_page", listing_page)
+    monkeypatch.setattr(health_router, "_listings_cache", {"at": 0.0, "check": None})
+
+
+def test_health_ok(monkeypatch):
+    _healthy_db(monkeypatch, lambda **kw: [{"total": 1840}])
     r = client.get("/health")
-    assert r.status_code == 200 and r.json()["status"] == "ok" and r.json()["row_counts"]["listings"] == 1840
+    j = r.json()
+    assert r.status_code == 200 and j["status"] == "ok" and j["row_counts"]["listings"] == 1840
+    assert j["listings_check"] == {"ok": True, "total": 1840, "error": None}
+
+
+def test_health_degraded_when_the_listings_query_fails(monkeypatch):
+    def boom(**kw):
+        raise db.DBUnavailable('out of memory\nDETAIL:  Failed while creating memory context "DecompressBatchState"')
+    _healthy_db(monkeypatch, boom)
+    j = client.get("/health").json()
+    assert j["status"] == "degraded" and j["database"] is True
+    assert j["listings_check"]["ok"] is False and j["listings_check"]["error"] == "out of memory"
+
+
+def test_health_degraded_when_there_are_no_listings(monkeypatch):
+    _healthy_db(monkeypatch, lambda **kw: [])
+    j = client.get("/health").json()
+    assert j["status"] == "degraded" and j["listings_check"] == {
+        "ok": False, "total": 0, "error": "the listings query returned no listings"}
+
+
+def test_health_caches_the_listings_check(monkeypatch):
+    calls = []
+    _healthy_db(monkeypatch, lambda **kw: calls.append(1) or [{"total": 5}])
+    client.get("/health"); client.get("/health")
+    assert len(calls) == 1
 
 
 def test_zips_without_data_returns_names_and_nulls():

@@ -41,7 +41,14 @@ while :; do
   sleep 5
 done
 if [ "$code" = 200 ]; then
-  ok "/api/health 200 after $((SECONDS - start))s: status=$(json "$TMP/health" 'd["status"]'), database=$(json "$TMP/health" 'd["database"]')"
+  st=$(json "$TMP/health" 'd["status"]')
+  lc=$(json "$TMP/health" '(d.get("listings_check") or {}).get("total")')
+  if [ "$st" = ok ]; then
+    ok "/api/health 200 after $((SECONDS - start))s: status=ok, database=$(json "$TMP/health" 'd["database"]'), listings=$lc"
+  else
+    # degraded: the database is down, or the listings query fails or returns nothing (the site would look empty)
+    fail "/api/health status=${st:-?}: $(json "$TMP/health" '(d.get("listings_check") or {}).get("error")')"
+  fi
 else
   fail "/api/health returned $code after ${WAIT}s"
   echo; echo "$FAILS check(s) failed."; exit 1
@@ -96,11 +103,12 @@ else
   fail "GET /listings: HTTP $code, ${n:-0} items"; head -c 300 "$TMP/listings" 2>/dev/null; echo
 fi
 code=$(curl -sS -o "$TMP/market" -w '%{http_code}' --max-time 30 "$API/market?zip=92104&range=1y" 2>/dev/null)
-np=$(json "$TMP/market" 'len(d["points"])')
-if [ "$code" = 200 ] && [ "${np:-0}" -gt 0 ]; then
-  ok "GET /market 92104: $np monthly points, $(json "$TMP/market" 'd["active_listings"]') active listings"
+np=$(json "$TMP/market" 'len(d["points"])'); na=$(json "$TMP/market" 'd["active_listings"]')
+if [ "$code" = 200 ] && [ "${np:-0}" -gt 0 ] && [ "${na:-0}" -gt 0 ]; then
+  ok "GET /market 92104: $np monthly points, $na active listings"
 else
-  fail "GET /market 92104: HTTP $code, ${np:-0} points"; head -c 300 "$TMP/market" 2>/dev/null; echo
+  # 0 active listings in North Park means the listing queries are failing (they read as empty, not as errors)
+  fail "GET /market 92104: HTTP $code, ${np:-0} points, ${na:-0} active listings"; head -c 300 "$TMP/market" 2>/dev/null; echo
 fi
 
 # 7. Overnight endpoints (docs/NIGHT.md). None spends Gemini quota except /match, whose parse is cached by text.

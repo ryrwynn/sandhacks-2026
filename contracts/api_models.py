@@ -43,13 +43,21 @@ class SourceCount(BaseModel):                     # per-source listing counts (m
     active: int
 
 
+class ListingsCheck(BaseModel):                   # the listings query the site depends on, run for real
+    ok: bool
+    total: int | None = None                        # rental listings the API can serve right now
+    error: str | None = None                        # short reason when ok is false
+
+
 class HealthResponse(BaseModel):
+    # status is "degraded" when the database is unreachable OR the listings query fails or returns nothing
     status: Literal["ok", "degraded"]
     database: bool
     last_scrape_at: datetime | None = None
     row_counts: dict[str, int] = Field(default_factory=dict)   # table or source_key -> rows
     model_runs: list[ModelRunSummary] = Field(default_factory=list)
     sources: list[SourceCount] = Field(default_factory=list)
+    listings_check: ListingsCheck | None = None
 
 
 # ---------- GET /zips ----------
